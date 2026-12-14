@@ -1,12 +1,12 @@
 # AutoUpgrade profile methodology
 
-Reviewed profiles: **26.6.260925** (build 2026-09-25, inspected 2026-10-01) and **26.5.260807** (build 2026-08-07, inspected 2026-09-12). [26.6 behavior and validation](AUTOUPGRADE-26.6.md).
+The default profile is [26.7.2.261111](AUTOUPGRADE-26.7.2.md), built 2026-11-11 and inspected 2026-12-14. Earlier profiles include [26.6.260925](AUTOUPGRADE-26.6.md) (built 2026-09-25, inspected 2026-10-01) and 26.5.260807 (built 2026-08-07, inspected 2026-09-12). Saved projects retain their profile. Each profile controls the available workflows, patch syntax, validation and runbook.
 
-The earlier investigation below documents the 26.5 baseline; 26.6 changes are listed separately. Behavior metadata controls differences in the model and runbook, and the selected profile persists in saved projects.
+## 26.5 baseline
 
-JAR SHA-256: `b02dfaa76767abcacd4fb61ea807129811c4a86070453bd7f390c8f0386ef512`.
+The 26.5 JAR has SHA-256 `b02dfaa76767abcacd4fb61ea807129811c4a86070453bd7f390c8f0386ef512`.
 
-## Evidence
+### Evidence
 
 The supplied JAR was examined using its manifest, `-version`, upgrade/patch help, six sample configuration types, and CFR 0.152 decompilation. The workbench expansion decompiled 731 classes across the configuration, patch, security, clone and dispatcher packages, then reviewed selected consumers and validators in depth. Decompilation coverage is not a claim of manual review of every class. Eighteen isolated file-parser probes were run on macOS ARM64 with OpenJDK 17.0.20.1. No database connection, analyze, fixup, deployment, patch download or home creation was performed in that analysis.
 
@@ -66,7 +66,7 @@ The profile's `default` is a declaration default, not necessarily the effective 
 
 5. Review additions, removed options, scope/default changes, active registries and actual validators. A generated candidate is explicitly **unreviewed**, and is never loaded by the website.
 6. Add `profiles/<build>.json`. Keep earlier reviewed profiles for saved projects. Update the rule engine where behavior differs; do not silently apply an older rule to a changed build. Add regression cases.
-7. Run `python3 -S tools/verify_parser.py /path/to/autoupgrade.jar` for isolated read-back of the 12 workflow examples and two source preparation files. This does not call the launcher or validate an Oracle environment. Rebuild with `python3 -S tools/build.py`, run tests and browser flows, then validate supported scenarios with AutoUpgrade analyze in an Oracle lab. Record which evidence was and was not collected.
+7. Run `python3 -S tools/verify_parser.py /path/to/autoupgrade.jar` for isolated readback of that profile’s workflow examples, preparation files and additional cases. For 26.6 and 26.7.2, also run `python3 -S tools/verify_patch_contract.py /path/to/autoupgrade.jar` to compare registrations, grammar and selected validators. Both probes check the pinned SHA-256. They bypass the launcher and do not validate an Oracle environment. Rebuild with `python3 -S tools/build.py`, run tests and browser flows, then validate supported scenarios with AutoUpgrade analyze in an Oracle lab. Record which evidence was collected and what remains untested.
 8. Publish through a reviewed Git change. Deployment CI verifies deterministic generated files before publishing.
 
 Reference: [Oracle configuration model](https://docs.oracle.com/en/database/oracle/oracle-database/26/upgrd/understanding-autoupgrade-utility-configuration-files.html), [upgrade parameters](https://docs.oracle.com/en/database/oracle/oracle-database/26/upgrd/upgrade-parameters-autoupgrade-config-file.html), [command-line options](https://docs.oracle.com/en/database/oracle/oracle-database/26/upgrd/autoupgrade-command-line-parameters.html).

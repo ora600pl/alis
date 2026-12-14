@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process');
 const C=require('../site/assets/core.js'),W=require('../site/assets/workflows.js'),A=require('../site/assets/ansible.js');
-const profiles=['26.5.260807','26.6.260925'].map(id=>require('../profiles/'+id+'.json'));
+const profiles=['26.5.260807','26.6.260925','26.7.2.261111'].map(id=>require('../profiles/'+id+'.json'));
 function example(profile=profiles[1]){const p=W.exampleProject(profile.id,'patch');p.jobs[0].context={os:'linux',topology:'single',tde:'none'};p.automation={host:'lab.example.com'};return p;}
 for(const f of profiles)test('Ansible package preserves the exact selected build and original configuration: '+f.id,async()=>{
   const p=example(f),files=await A.bundle(p,f),get=n=>files.find(a=>a.name===n)?.content,plan=JSON.parse(get('files/plan.json'));
@@ -42,9 +42,9 @@ for(const f of profiles){
     assert(config.includes('upg1.timezone_upg=YES'));
     assert(!config.includes('upg1.create_oracle_home='));
     assert(!config.includes('upg1.drop_grp_after_upgrade='));
-    assert.equal(get('original-autoupgrade.cfg'),text);assert(get('config-adjustments.md').includes('-patch -mode create_home'));
+    assert.equal(get('original-autoupgrade.cfg'),C.renderConfig(before));assert(get('config-adjustments.md').includes('-patch -mode create_home'));
     assert.equal(JSON.parse(get('files/plan.json')).config_sha256,crypto.createHash('sha256').update(config).digest('hex'));
-    assert.deepEqual(patch,before);assert.equal(C.renderConfig(patch),text);
+    assert.deepEqual(patch,before);assert.equal(patch.original,text);assert(C.renderConfig(patch).includes('upg1.home_settings.binopt.rac=NO'));
     const parsed=C.parseConfig(config,f,'patch').project;
     assert(!C.validate(parsed,f).some(i=>i.level==='error'));
     assert(get('alis-runbook.md').includes('upg1.drop_grp_after_patching=YES'));

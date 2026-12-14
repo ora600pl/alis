@@ -1,6 +1,6 @@
 # Option dependencies and Gold Image diagnostics
 
-Reviewed on 2026-10-01 for profiles 26.5.260807 and 26.6.260925. The form checks proposed choices using the same rules that govern export. Global settings are checked against every entry, including local overrides and declared defaults.
+Updated 2026-12-14 for profiles 26.5.260807, 26.6.260925 and [26.7.2.261111](AUTOUPGRADE-26.7.2.md). The form checks proposed choices using the same rules that govern export. Global settings are checked against every entry, including local overrides and declared defaults.
 
 ## Gold Image stage order
 
@@ -34,11 +34,16 @@ Oracle documentation confirms that packaging follows target-home creation: [crea
 | `download`, `analyze`, `fixups` | The capture field is disabled because these runs do not execute the final `CREATE_GOLD_IMAGE` stage. An imported setting can remain in a configuration used later for installation. |
 | `gold_image=NO`, local ZIP or tools only | The image security level is disabled. Tools-only selections also disable Oracle image settings. |
 | Download-only tools/media | Presets and additions excluded from `create_home` or database operations are disabled according to the selected profile. |
-| GI, OEM, duplicates | In 26.6, GI allows MRP, OPATCH and numeric IDs; OEM is an exclusive selection. An alias already present cannot be added again. |
+| GI, OEM, duplicates | In 26.6, GI allows MRP, OPATCH and numeric IDs; OEM is an exclusive selection. 26.7.2 also accepts JDK, OJVM, AU and download-only products with GI, subject to release checks, and allows OEM alongside other products. An alias already present cannot be added again. |
+| 26.7.2 APEX and ORDS | `APEX` and `ORDS` take no suffix. `APEXPATCH` requires an APEX release pair and support credentials. All three are download-only. |
+| 26.7.2 inventory | Use one folder and one download policy across prefixes. A saved inventory without a local home requires `download=YES`. The form limits recommendation settings to this workflow. |
+| 26.7.2 scopes | `download` and the two folder spellings allow local overrides of inherited values. `home_settings.*` entries must be local. |
+| 26.7.2 database options | An XE source requires an EE target. Explicit two-stage options, including NO, require an eligible RAC database with a shared SPFILE and binaries at 23.4 or later on the relevant side. |
 | Release, RU pin and platform | OJVM, MRP, CSPU, DPBP, GI, RECOMMENDED and Oracle-supplied image requirements use the selected profile's reviewed export rules. |
 | Release 21 | In 26.6, Linux CSPU is available; DPBP and MRP are rejected. The earlier rule set applies in 26.5. |
 | Version pinning | Requires RU, RECOMMENDED or GI to be selected. Patch numbers cannot be added to images or OEM selections that exclude them. |
 | RAC / Windows / single instance | REQUIRED/FORCE are unavailable for Windows or a declared single instance. |
+| Single instance home / patch configuration | Non-Windows home creation and database patch operations emit `home_settings.binopt.rac=NO` when no explicit local/global value exists. This follows the selected topology without mutating the draft. Explicit RAC=YES or cluster nodes conflict with Single instance and block export. Separate upgrade home-preparation configurations use the same rule. |
 | Physical standby | Ineligible database modes are disabled; download and software preparation remain separate workflows. |
 | Software only | GRP, rolling patching and drain parameters are unavailable in the advanced settings catalog. |
 | `parallel_stats_degree` | Requires `dictionary_stats_before=YES`, including inherited values. |
@@ -47,7 +52,7 @@ Oracle documentation confirms that packaging follows target-home creation: [crea
 | Standard upgrade / PDB in place | PDB movement settings are disabled until a migration or cloning scenario is selected. |
 | Scope / profile | The catalog blocks unavailable parameters and inappropriate global/local scope. |
 | `folder` / `download_folder` | Setting either spelling disables the other. Conflicting imported values block export. |
-| Multiple entries | Outside download mode, a target home cannot also be another patch entry's source or target. This rule comes from `UniqueOracleHomeValidator`; paths with unresolved placeholders are not treated as proof of a collision. |
+| Multiple entries | Outside download and patch status modes, a target home cannot also be another patch entry's source or target. This rule comes from `UniqueOracleHomeValidator`; paths with unresolved placeholders are not treated as proof of a collision. |
 
 Changing values or context recalculates disabled choices without losing focus. The reason is shown beside the disabled field, in option/button titles and under "Why are some choices unavailable?". Changing the scenario or profile preserves data and exposes conflicts for repair.
 

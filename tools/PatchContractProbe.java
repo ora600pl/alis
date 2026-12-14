@@ -3,6 +3,8 @@ import java.lang.reflect.Field;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import oracle.patch.pojo.PatchApply;
+import oracle.patch.config.PatchSettingsGear;
+import oracle.upgrade.autoupgrade.config.UpgradeSettingsGear;
 import oracle.patch.config.validators.TargetVersionValidation;
 import oracle.patch.config.PatchConfigParameters;
 import oracle.upgrade.autoupgrade.config.UpgradeConfigParameters;
@@ -16,8 +18,16 @@ public class PatchContractProbe {
             if (field.getType() == ConfigParameter.class) names.add(((ConfigParameter) field.get(null)).getName());
         for (String name : names) System.out.println("PARAM\t"+operation+"\t"+name);
     }
+    static void registry(String operation, Iterable<ConfigParameter> params) {
+        for (ConfigParameter p : params) {
+            String scope = p.isGlobal() ? (p.isLocal() ? "both" : "global") : "local";
+            System.out.println("REGISTERED\t"+operation+"\t"+p.getName()+"\t"+scope+"\t"+p.getDefaultValue());
+        }
+    }
     public static void main(String[] args) throws Exception {
         names("upgrade", UpgradeConfigParameters.class); names("patch", PatchConfigParameters.class);
+        registry("upgrade",new UpgradeSettingsGear().getAllParams());
+        registry("patch",new PatchSettingsGear().getAllParams());
         Pattern grammar=Pattern.compile("^(?:"+PatchApply.getSupportedPatchParameterPattern()+")$", Pattern.CASE_INSENSITIVE);
         for(String expression:args){
             boolean valid=grammar.matcher(expression).matches();

@@ -141,10 +141,10 @@ class RunnerTests(RunnerHarness):
         self.fault('checks')
         self.failure('analyze', 'failed or execution-error database checks')
 
-    def test_native_report_path_and_non_error_findings_for_both_profiles(self):
-        for profile in ('26.5.260807', '26.6.260925'):
+    def test_native_report_path_and_non_error_findings_for_all_profiles(self):
+        for profile in ('26.5.260807', '26.6.260925', '26.7.2.261111'):
             with self.subTest(profile=profile):
-                self.change_plan(profile=profile, resume_cli=profile == '26.6.260925', create_home_prechecks=profile == '26.6.260925')
+                self.change_plan(profile=profile, resume_cli=profile != '26.5.260807', create_home_prechecks=profile != '26.5.260807')
                 (self.root / 'profile.txt').write_text(profile)
                 self.fault('warnings')
                 evidence = self.success('analyze')['evidence']
@@ -154,7 +154,7 @@ class RunnerTests(RunnerHarness):
                 self.success('download')
                 home = self.success('create_home')
                 self.assertEqual(home['evidence']['sid'], 'create_home_1')
-                checklist = json.loads((self.run / 'results/create_home-prechecks-checklist.json').read_text()) if profile == '26.6.260925' else None
+                checklist = json.loads((self.run / 'results/create_home-prechecks-checklist.json').read_text()) if profile != '26.5.260807' else None
                 if checklist:
                     self.assertEqual(checklist['SID'], 'create_home_1')
                 self.success('deploy')
@@ -333,10 +333,10 @@ class RunnerTests(RunnerHarness):
         self.assertFalse(json.loads((self.run / 'state.json').read_text())['operations']['create_home']['verified'])
         self.assertEqual(self.modes(), ['analyze', 'download', 'create_home'])
 
-    def test_failed_analysis_blocks_deploy_and_resume_for_both_profiles(self):
-        for profile in ('26.5.260807', '26.6.260925'):
+    def test_failed_analysis_blocks_deploy_and_resume_for_all_profiles(self):
+        for profile in ('26.5.260807', '26.6.260925', '26.7.2.261111'):
             with self.subTest(profile=profile):
-                self.change_plan(profile=profile, resume_cli=profile=='26.6.260925')
+                self.change_plan(profile=profile, resume_cli=profile!='26.5.260807')
                 (self.root / 'profile.txt').write_text(profile)
                 self.fault('checks')
                 self.failure('analyze', 'failed or execution-error database checks')

@@ -1,6 +1,6 @@
 # Workflow map and operating guide
 
-Profile: **26.5.260807**. The table covers the user-facing workflow families identified in the inspected registries and dispatch paths. OS, release, media, topology and recovery choices are additional dimensions; this is not a claim that every cross-product is supported by Oracle or tested in a lab.
+[26.7.2.261111](AUTOUPGRADE-26.7.2.md) adds patch status to the twelve workflows shared with [26.6](AUTOUPGRADE-26.6.md) and 26.5. OS, release, media, topology and recovery choices also affect applicability. Check the target environment before execution.
 
 ## Software preparation
 
@@ -8,11 +8,12 @@ Profile: **26.5.260807**. The table covers the user-facing workflow families ide
 |---|---|---|---|
 | Fresh Oracle Home | `-patch -mode create_home` | No SID/source home; target home, media folder, edition and Oracle base; inventory on a new POSIX server | Patched software installation; requested root scripts; no database creation |
 | Home from existing settings | `-patch -mode create_home` | Source home supplies installation identity/groups/options; explicit overrides remain available | New home; source installation is consulted |
-| Download patches/tools | `-patch -mode download` | Patch expression, release and platform; no database required | Staged media and generated metadata; no conflict/applicability proof |
+| Download patches/tools | `-patch -mode download` | Folder, patch expression and any required release and platform | Staged media and generated metadata; no conflict/applicability proof |
+| Check patch status (26.7.2) | `-patch -mode patch_status` | Existing Linux x86-64 homes or a collected `oracle_home_info.json` | Inventory or recommendations, with no deploy phase |
 | Build own Gold Image | `-patch -mode create_home` | `create_gold_image=YES` or a ZIP basename with supported placeholders | New home plus a reusable archive |
 | Use own Gold Image | `-patch -mode create_home` | `patch=GOLDIMAGE:filename.zip`, local folder; no additional patch tokens | New home from an existing archive |
 
-Online projects first load MOS credentials and download media. Offline projects use `download=NO` and the complete staged repository. A download-only project can fetch platform-specific files on a different host; installation still runs on the intended installation platform. A fresh server needs Java, the software owner, OS groups and prerequisites prepared before AutoUpgrade starts. These are OS-administration tasks; the wizard does not invent distribution-specific package commands. [Empty-server installation example](https://dohdatabase.com/2025/06/17/autoupgrade-new-features-install-oracle-home-on-brand-new-empty-server/).
+Online projects that require support services load credentials before download. Public APEX and ORDS distributions in 26.7.2 can be staged directly with `patch=APEX,ORDS`. For a PSE bundle use the installed APEX release, for example `APEXPATCH:24.2`, and prepare MOS credentials. See the [examples](AUTOUPGRADE-26.7.2.md). Offline projects use `download=NO` and the complete staged repository. A download-only project can fetch platform-specific files on a different host; installation still runs on the intended installation platform. A fresh server needs Java, the software owner, OS groups and prerequisites prepared before AutoUpgrade starts. These are OS-administration tasks; the wizard does not invent distribution-specific package commands. [Empty-server installation example](https://dohdatabase.com/2025/06/17/autoupgrade-new-features-install-oracle-home-on-brand-new-empty-server/).
 
 On POSIX, an existing inventory pointer takes precedence over the supplied inventory location. Without it, configure the inventory directory/group and verify group membership. A source home can supply edition, groups and binary options. `home_settings.*` exposes the installer settings, including OSDBA-family groups, cluster nodes, binary features, read-only home and conflict policies. Installer/patch prerequisite bypasses receive an explicit review warning.
 
@@ -30,15 +31,15 @@ On POSIX, an existing inventory pointer takes precedence over the supplied inven
 
 The download path resolves Oracle image choices; `create_home` consumes the staged media. The generated online runbook makes that separation explicit. February 2026 image examples describe older requirements: the inspected 26.5 updater authenticates without requiring an explicit CSI. Image availability remains a service-side decision. [Original Gold Image example](https://www.dbarj.com.br/en/2026/02/downloading-and-using-gold-image-with-autoupgrade/), [26.4/26.5 changes](https://mikedietrichde.com/2026/08/13/new-autoupgrade-version-26-5-is-available-plus-26-4/), [custom image workflow](https://dohdatabase.com/2026/09/08/autoupgrade-new-features-create-and-use-your-own-gold-images/).
 
-Registered patch tokens: `RECOMMENDED`, `TOOLS`, `RU`, `OJVM`, `OCW`, `OPATCH`, `DPBP`, `CSPU`, `JDK`, `MRP`, `AU`, `SQLCL`, `AHF`, `CVU`, `SDOBP`, `TEXT`, numeric patch IDs and the named `GOLDIMAGE` form. The reviewed grammar allows version suffixes for RECOMMENDED/RU/OJVM/OCW. A GI or combo patch is selected by numeric ID; GI installation/upgrading is not a wizard workflow. [Download use cases](https://mikedietrichde.com/2026/07/09/autoupgrade-patching-from-zero-to-hero-part-4-download-examples/).
+The 26.5 baseline accepts `RECOMMENDED`, `TOOLS`, `RU`, `OJVM`, `OCW`, `OPATCH`, `DPBP`, `CSPU`, `JDK`, `MRP`, `AU`, `SQLCL`, `AHF`, `CVU`, `SDOBP`, `TEXT`, numeric patch IDs and the named `GOLDIMAGE` form. The reviewed grammar allows version suffixes for RECOMMENDED/RU/OJVM/OCW. 26.6 adds `GI` and dedicated CPAT, DBSAT, Exadata and OEM downloads. 26.7.2 adds `APEX`, `APEXPATCH` and `ORDS`. GI installation and upgrade are outside the wizard. [Download use cases](https://mikedietrichde.com/2026/07/09/autoupgrade-patching-from-zero-to-hero-part-4-download-examples/).
 
 The JAR expands TOOLS to AU, OPATCH, SQLCL, CVU and AHF. RECOMMENDED expands to a release/platform-dependent patch set. Pinning RU/OJVM does not pin every tool or one-off patch. Preserve the actual download inventory for reproducibility. The validator checks, among other things:
 
 - Home creation and out-of-place patching need RU/RECOMMENDED or a user Gold Image.
 - `target_version=26` maps to internal major 23; patch versions use service syntax such as `RU:23.26.3`.
-- Separate OJVM is rejected for 21 and later. DPBP/MRP/CSPU are rejected for 21 in this build.
+- Separate OJVM is rejected for 21 and later. DPBP and MRP are rejected for 21. CSPU is available for 21 on Linux from profile 26.6.
 - MRP requires Linux x86-64; pinned RU must exceed 19.16 or be at least 23.26.
-- A pinned OJVM cannot precede the RU or use a different major release.
+- A pinned OJVM must match the RU major release. The 26.5 profile also rejects an earlier OJVM.
 - Oracle Linux 9 requires at least RU 19.22 for a pinned 19c request.
 - `folder` and `download_folder` cannot point at different locations.
 
@@ -56,7 +57,7 @@ The JAR expands TOOLS to AU, OPATCH, SQLCL, CVU and AHF. RECOMMENDED expands to 
 
 ### Analyze is the first database phase
 
-For a fresh operation, ALIS generates a separate `analyze` command first, including when the selected mode is `upgrade`. The next step requires successful completion for every job and review of the native status and check reports. Resolve errors/manual prerequisites and rerun analysis before continuing. A Java exit code of zero is insufficient. Software-only download/create_home projects have no database analysis. `postfixups` is a continuation: confirm the earlier preparation and completed upgrade reports instead of analyzing an already upgraded source.
+For a fresh operation, ALIS generates a separate `analyze` command first, including when the selected mode is `upgrade`. The next step requires successful completion for every job and review of the native status and check reports. Resolve errors/manual prerequisites and rerun analysis before continuing. A Java exit code of zero is insufficient. Download, create_home and patch_status projects have no database analysis. `postfixups` is a continuation: confirm the earlier preparation and completed upgrade reports instead of analyzing an already upgraded source.
 
 For an ordinary upgrade, use **analyze → review → deploy**. Deploy includes checks, pending fixups, the upgrade and applicable post-upgrade work. Separate fixups are optional; they change the source database, so verify a backup first. [Mike Dietrich's recommended order](https://mikedietrichde.com/2019/07/12/autoupgrade-analyze-fixups-upgrade-and-deploy-modes/).
 
@@ -84,7 +85,7 @@ RAC, Data Guard, TDE, execution OS and source location are independent planning 
 
 RAC rolling choices are DISABLED/AUTO/REQUIRED/FORCE. REQUIRED/FORCE are rejected for Windows by the inspected patch validator. AUTO may fall back. Drain timeout accepts seconds or WAIT; verify service placement and client reconnect behavior. Physical-standby database patch work is restricted to analyze/deploy in this validator. Standby restore/apply and redo transport must be coordinated with the primary. [RAC rolling example](https://www.dbarj.com.br/en/2026/02/rac-rolling-mode-in-autoupgrade/).
 
-For MOS, run the generated `-load_password` command and enter passwords at its prompts. The runbook lists `add -user`, optional `add -csi`, `list`, `save` and `exit`, plus the selected auto-login choice. TDE/OKV and Windows execution credentials have separate preparation instructions; a MOS credential does not satisfy them. [MOS credential walkthrough](https://mikedietrichde.com/2026/07/07/autoupgrade-patching-from-zero-to-hero-part-2-mos-credentials/).
+For MOS, run the generated `-load_password` command and enter passwords at its prompts. The runbook lists `add -user`, `list`, `save` and `exit`, plus the selected auto-login choice. The optional `add -csi` applies only to 26.5. TDE/OKV and Windows execution credentials have separate preparation instructions; a MOS credential does not satisfy them. [MOS credential walkthrough](https://mikedietrichde.com/2026/07/07/autoupgrade-patching-from-zero-to-hero-part-2-mos-credentials/).
 
 Restore points, retained source homes, copied PDBs and backups provide different recovery options. COMPATIBLE changes and GRP deletion alter them. Resume, restore, datapatch rollback and clearing saved recovery data are separate toolbox operations, never automatic steps in the normal sequence.
 

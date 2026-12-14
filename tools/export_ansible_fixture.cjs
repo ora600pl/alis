@@ -1,7 +1,7 @@
 // Generate the same ZIP as the UI for interoperability and integration tests.
 const fs=require('node:fs'),path=require('node:path');
 const W=require('../site/assets/workflows.js'),A=require('../site/assets/ansible.js');
-const profile=require('../profiles/26.6.260925.json');
+const profile=require('../profiles/26.7.2.261111.json');
 async function main(){
   if(![3,4].includes(process.argv.length))throw new Error('Usage: node tools/export_ansible_fixture.cjs OUTPUT_DIRECTORY [patch|upgrade]');
   const project=W.exampleProject(profile.id,process.argv[3]||'patch');

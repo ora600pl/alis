@@ -198,3 +198,32 @@ The supplied 26.6 JAR's CreateOracleHomeActions invokes the same -patch download
 After the user confirmed deployment was stopped, the current controller/server bundle was migrated under runner locks with checksum guards and backups. Only the home/deployment plan was revised; the original analysis configuration, exact JAR, source identity, native reports and certified analysis interval remained unchanged. Controller/server file hashes matched afterward. The real prepare and cached analyze playbooks both finished with unreachable=0 and failed=0; cached analysis reported changed=0. No software download, home installation, root script or database deployment was executed during this repair. The target binary was still absent, ready for the next explicit software phases.
 
 Browser verification imported a synthetic saved upgrade project with Linux/single-instance context. The Ansible ZIP was enabled and the visible runbook listed all three configuration files, separate patch-CLI download/create_home commands, privileged installation steps, maintenance approval and the upgrade-CLI deploy command in that order. The Media help and file-placement instructions now describe the same sequence.
+
+## Single-instance Oracle Home detection — 2026-10-19
+
+Read-only diagnostics of a failed 26.6 fresh SE2 home configuration showed that AutoUpgrade discovers Oracle Restart's Grid Home through `olr.loc`, then runs `olsnodes` and `olsnodes -l`. Both returned an empty result with exit status zero, causing local-node validation to fail. Inspection and isolated `PatchConfigBuilder` calls in both reviewed JARs confirmed that no source home plus a detected Grid Home implies RAC, even with target edition SE2. Explicit `bOptRac(false)` makes `isTargetDbRac()` false and lets cluster-node enforcement return without discovery. No installer was invoked.
+
+Selecting Single instance now derives `home_settings.binopt.rac=NO` for non-Windows patch/home configurations outside download mode. Preview, runbooks, home-preparation artifacts and Ansible hashes use the same derived entries. Explicit values remain intact; incompatible RAC and cluster-node values block export. Native upgrade files keep their own parameter registry, while separate patch home-preparation files receive the setting.
+
+Validation passed **298 Node tests, 117 Python tests and 50 real-JAR parser comparisons** (21 for 26.5 and 29 for 26.6). Browser checks of the online and offline editions confirmed immediate addition after selecting Single instance and removal after switching to RAC, with no console warnings or errors. The tests also cover saved projects, imports/comments, inherited values, mixed topologies and Ansible artifact hashes. These checks do not execute an Oracle installation or database patch cycle.
+
+## AutoUpgrade 26.7.2.261111 — 2026-12-14
+
+The public Oracle JAR matched the SHA-256 in the [reviewed profile](../profiles/26.7.2.261111.json). [Release notes](AUTOUPGRADE-26.7.2.md) document the build, static evidence, decompilation limits, new workflows and migration steps.
+
+| Check | Result and scope |
+|---|---|
+| Node.js 24 | 369 tests passed, including all 13 current examples, older profiles, saved projects, imports, release-specific combinations, runbooks and Ansible exports. |
+| Python | 117 tests passed. Rebuilding preserved all site hashes, including the versioned assets and offline CSP. |
+| Java contract comparisons | 538 for 26.7.2 and 438 for 26.6, totaling 976. Each build included 130 distinct patch expressions. Other comparisons cover registries, scopes, declared defaults and selected product and validator behavior. |
+| Oracle file parser | 50 readbacks for 26.7.2, 29 for 26.6 and 21 for 26.5, totaling 100. The parser returned the expected keys and values. |
+| Download target | With a target of 26, the 26.7.2 request probe reproduced the source 19 versus no source distinction. The latter requested internal major 23. |
+| Release examples | Five additional exported files for APEX + ORDS, APEX 24.2 PSE and offline inventory round-tripped through ALIS and the 26.7.2 file parser. |
+
+The browser check used the online and self-contained HTML editions served on loopback. A public APEX + ORDS request passed without a database release. Adding `APEXPATCH:24.2` produced support credential instructions. Changing the profile to 26.6 preserved the expression and blocked export. Switching back restored it. The offline inventory example generated `-mode patch_status` without a deployment step. A separate XE test exposed an ordering problem in the new-home controls. After the fix, selecting XE, enabling home creation and then choosing EE allowed export. No browser console errors were observed in the final checks.
+
+Ansible Core 2.21.7 passed 16 playbook syntax checks and 18 local simulator scenarios (10 patch, 8 upgrade), plus deployment approval checks for both operations. Expected failures exercised blocked analysis, download errors, installer and post-deploy checks. In both interrupted cycles only the interrupted deploy ran again with `-resume`. Repeating the completed playbook did not rerun a native phase. The playbooks used fake Oracle tools on localhost.
+
+Local Ansible controller tests covered interactive approval, empty-wallet retry, local-only credentials, offline resume, transfer refusal and approval, media checksums, metadata rebasing and conflict preservation. A separate local TLS test rejected an untrusted certificate and succeeded with an explicitly trusted CA.
+
+The Java probes bypass the launcher for parser and validator calls. No live MOS/ARU or Oracle Update Advisor request, APEX/ORDS media download, Oracle installation, database analysis or deployment was performed. Database and service checks remain the operator’s responsibility.

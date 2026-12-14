@@ -1,5 +1,7 @@
 # Workstation downloads for isolated database servers
 
+For a standalone APEX or ORDS download with 26.7.2, choose **Download patches and tools** and follow the manual commands in **Runbook**. The public distributions do not need a database release or a MOS wallet. `APEXPATCH` requires support credentials. The Ansible sequence below applies to database patching and release upgrades.
+
 Choose **On this workstation (Ansible controller)** in Media when the Oracle server cannot reach Oracle download services. Select the server's target architecture explicitly; the controller can use a different platform. The Ansible export supports one Linux single-instance patch or whole-database upgrade. Installation prerequisites, supported Java, Python, SSH and any required root scripts remain server prerequisites.
 
 Run `ansible-playbook patch.yml` or `ansible-playbook upgrade.yml`. The sequence is:
@@ -26,7 +28,7 @@ For an older bundle affected by the macOS Python certificate error, download the
 
 The failing 19c → 26ai example downloaded an OUA Gold Image for 19.32 while selecting OPatch for release 23. The earlier home-preparation file retained `source_home` and was also used for download. In the reviewed JARs, `UpdateRequestBuilder.fromConfigBuilder()` builds the OUA request using the derived source version. `DeriveConfigValues.deriveSourceVersion()` retains an existing source version; with no source home it derives the version from the requested RU or target release. The separate download configuration now contains media parameters and the target release/platform only, without source SID or Oracle homes. Home creation retains source settings for installer inheritance.
 
-An isolated probe against both pinned JARs (26.5.260807 and 26.6.260925) confirmed: target 26 plus source 19 requests OUA version 19; target 26 with source omitted requests version 23, the internal release for 26ai. Run the probe without an Oracle connection:
+In isolated probes against 26.5.260807, 26.6.260925 and 26.7.2.261111, target 26 plus source 19 requested OUA version 19. Omitting the source requested version 23, the internal release for 26ai. The following probe runs without an Oracle connection.
 
 ```sh
 mkdir -p /tmp/alis-download-probe

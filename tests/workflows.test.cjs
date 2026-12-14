@@ -29,13 +29,13 @@ test('requested empty-server configuration imports, validates and round-trips ex
   assert(!/-mode (analyze|deploy|fixups|upgrade)/.test(commands));
   assert(!C.renderConfig(p).includes('.sid='));assert(!C.renderConfig(p).includes('.source_home='));
 });
-for(const scenario of Object.keys(C.SCENARIOS))test('complete example and project round-trip: '+scenario,()=>{
+for(const scenario of Object.keys(C.scenariosFor(profile)))test('complete example and project round-trip: '+scenario,()=>{
   const p=example(scenario);assert.deepEqual(errors(p),[]);
   assert.deepEqual(C.loadProject(JSON.stringify(p),{[profile.id]:profile}),p);
   const r=W.runbook(p,profile);assert(r.steps.length>=4);assert.equal(r.artifacts[0].content,C.renderConfig(p));
   for(const a of r.artifacts){if(a.type==='download configuration'){assert(!a.content.includes('.source_home='));assert(!a.content.includes('.sid='));assert(a.content.includes('.target_version='));continue;}const parsed=C.parseConfig(a.content,profile,a.type==='source configuration'?'upgrade':p.operation).project;assert.deepEqual(Object.fromEntries(C.entries(parsed)),Object.fromEntries(C.entries(a.type==='source configuration'?W.sourceProject(p,profile):p)));}
 });
-for(const scenario of Object.keys(C.SCENARIOS).filter(s=>C.SCENARIOS[s].group!=='Prepare software'))for(const mode of C.modesFor(scenario))test('stage-specific runbook: '+scenario+' / '+mode,()=>{
+for(const scenario of Object.keys(C.scenariosFor(profile)).filter(s=>C.SCENARIOS[s].group!=='Prepare software'))for(const mode of C.modesFor(scenario))test('stage-specific runbook: '+scenario+' / '+mode,()=>{
   const p=example(scenario);p.mode=mode;assert.deepEqual(errors(p),[]);
   const commands=shell(p);
   if(['analyze','fixups','deploy','upgrade'].includes(mode))assert.equal(commands.match(/-mode (\w+)/)?.[1],'analyze');
@@ -70,7 +70,7 @@ test('every declaration has help, an evidence note and a human-readable label',(
 
 test('preview points to source analysis even for upgrade and preserves postfixups continuation',()=>{const p=example('refreshable');assert(W.previewCommand(p,profile).includes("'refreshable.source.cfg' -mode analyze"));p.mode='upgrade';assert(W.previewCommand(p,profile).includes("'refreshable.source.cfg' -mode analyze"));p.mode='postfixups';assert(W.previewCommand(p,profile).includes("'refreshable.cfg' -mode postfixups"));});
 
-for(const id of ['26.5.260807','26.6.260925']){
+for(const id of ['26.5.260807','26.6.260925','26.7.2.261111']){
   const reviewed=require('../profiles/'+id+'.json');
   test('integrated-home upgrade starts with analysis and a review gate: '+id,()=>{
     const text='global.global_log_dir=/home/oracle/autoupgrade/logs\nglobal.keystore=/home/oracle/autoupgrade/keys\nupg1.sid=ORCLSE\nupg1.source_home=/opt/oracle/product/19c/dbhome_se\nupg1.target_home=/opt/oracle/product/19.32/dbhome_se\nupg1.target_version=19\nupg1.create_oracle_home=YES\nupg1.folder=/home/oracle/autoupgrade/bin\nupg1.download=YES\nupg1.patch=RECOMMENDED\nupg1.gold_image=YES\nupg1.drop_grp_after_upgrade=YES\nupg1.timezone_upg=YES\n';

@@ -23,11 +23,11 @@ def setup(root, failure='none', operation='patch'):
     jar = root / 'simulated.jar'
     jar.write_text('ALIS SIMULATION ONLY\n')
     (root / 'fault.txt').write_text(failure)
-    (root / 'profile.txt').write_text('26.6.260925')
+    (root / 'profile.txt').write_text('26.7.2.261111')
     (root / 'active-home').write_text('source')
     (root / 'wallet/cwallet.sso').write_text('SIMULATION ONLY')
     config = 'global.global_log_dir=' + str(root / 'logs') + '\npatch1.sid=SIMDB\npatch1.source_home=' + str(source) + '\npatch1.target_home=' + str(target) + '\n'
-    plan = {'format': 2, 'simulation': True, 'profile': '26.6.260925', 'java': str(root / 'java'), 'jar': str(jar), 'jar_sha256': hashlib.sha256(jar.read_bytes()).hexdigest(), 'config_sha256': hashlib.sha256(config.encode()).hexdigest(), 'home_config_sha256': hashlib.sha256(config.encode()).hexdigest(), 'create_home_prechecks': True, 'sid': 'SIMDB', 'source_home': str(source), 'target_home': str(target), 'log_dir': str(root / 'logs'), 'folder': str(root / 'media'), 'download': True, 'keystore': str(root / 'wallet'), 'resume_cli': True}
+    plan = {'format': 2, 'simulation': True, 'profile': '26.7.2.261111', 'java': str(root / 'java'), 'jar': str(jar), 'jar_sha256': hashlib.sha256(jar.read_bytes()).hexdigest(), 'config_sha256': hashlib.sha256(config.encode()).hexdigest(), 'home_config_sha256': hashlib.sha256(config.encode()).hexdigest(), 'create_home_prechecks': True, 'sid': 'SIMDB', 'source_home': str(source), 'target_home': str(target), 'log_dir': str(root / 'logs'), 'folder': str(root / 'media'), 'download': True, 'keystore': str(root / 'wallet'), 'resume_cli': True}
     plan['operation'] = operation
     if operation == 'upgrade':
         plan.update(target_version='23', create_oracle_home=failure != 'existing-home', download=failure != 'existing-home')

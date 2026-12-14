@@ -9,6 +9,7 @@
     ['gold','Oracle-supplied Gold Images (26.2 behavior)','https://www.dbarj.com.br/en/2026/02/downloading-and-using-gold-image-with-autoupgrade/'],
     ['own-gold','Create and use your own Gold Images','https://dohdatabase.com/2026/09/08/autoupgrade-new-features-create-and-use-your-own-gold-images/'],
     ['downloads','Patch and tool download examples','https://mikedietrichde.com/2026/07/09/autoupgrade-patching-from-zero-to-hero-part-4-download-examples/'],
+    ['release267','AutoUpgrade 26.7.2 changes','https://mikedietrichde.com/2026/11/20/new-autoupgrade-version-26-7-2-is-available/'],
     ['release','Changes in AutoUpgrade 26.4 / 26.5','https://mikedietrichde.com/2026/08/13/new-autoupgrade-version-26-5-is-available-plus-26-4/'],
     ['refresh','PDB refresh, source fixups and cutover','https://dohdatabase.com/2026/02/24/upgrade-oracle-database-19c-pdb-to-26ai-using-refreshable-clone-pdb/'],
     ['rolling','RAC rolling workflow','https://www.dbarj.com.br/en/2026/02/rac-rolling-mode-in-autoupgrade/'],
@@ -54,7 +55,7 @@
     ['-follower','Internal coordination option, not a standalone workflow exposed by the wizard.','internal']
   ].map(([name,text,kind])=>({name,text,kind}));
   const yes=v=>/^YES$/i.test(v||'');
-  function cliFor(profile){return profile.behavior?.resumeCli?[...CLI,{name:'-resume [-job <job#>]',text:'Resume all eligible jobs or one actual job ID using the original JAR and recovery state.',kind:'recovery'}]:CLI;}
+  function cliFor(profile){return profile.behavior?.resumeCli?[...CLI,...(profile.behavior.patchStatus?[{name:'-patch -mode patch_status',text:'Collect Oracle home inventory or request a patch status report using an existing inventory.',kind:'workflow'}]:[]),{name:'-resume [-job <job#>]',text:'Resume all eligible jobs or one actual job ID using the original JAR and recovery state.',kind:'recovery'}]:CLI;}
   const isClone=j=>['refreshable','refreshable_noncdb'].includes(j.scenario);
   const periodic=j=>[j.values.source_dblink,...Object.values(j.pdb||{}).map(p=>p.source_dblink)].some(link=>/\s+[1-9]\d*$/.test(link||''));
   function q(project,value){return project.execution?.shell==='powershell'?"'"+String(value).replaceAll("'","''")+"'":"'"+String(value).replaceAll("'","'\\''")+"'";}
@@ -74,11 +75,11 @@
     const jobs=project.jobs.filter(j=>yes(C.effective(project,j,'create_oracle_home',profile).value));
     if(!jobs.length)return null;
     const home=C.clone(project);home.operation='patch';home.mode='create_home';home.fileName=project.fileName.replace(/\.cfg$/,'.home.cfg');
-    home.globals=Object.fromEntries(Object.entries(home.globals).filter(([name])=>C.definition(profile,'patch',name)));
+    home.globals=Object.fromEntries(Object.entries(home.globals).filter(([name])=>C.definition(profile,'patch',name)&&!C.TWO_STAGE.includes(name)));
     const logs=project.globals.global_log_dir||project.globals.autoupg_log_dir;
     if(logs){home.globals.global_log_dir=logs.replace(/[\\/]$/,'')+'/software';delete home.globals.autoupg_log_dir;}
     home.jobs=jobs.map(j=>{
-      const values=Object.fromEntries(Object.entries(j.values).filter(([name])=>C.definition(profile,'patch',name)));
+      const values=Object.fromEntries(Object.entries(j.values).filter(([name])=>C.definition(profile,'patch',name)&&!C.TWO_STAGE.includes(name)));
       values.download='NO';
       if(j.values.target_base&&!values['home_settings.oracle_base'])values['home_settings.oracle_base']=j.values.target_base;
       return {...C.clone(j),scenario:'prepare_home',values,pdb:{}};
@@ -91,6 +92,7 @@
     return {home,deploy};
   }
   function downloadsMedia(project,profile){
+    if(project.mode==='patch_status')return false;
     return project.jobs.some(j=>{const v=n=>C.effective(project,j,n,profile).value;return (project.operation==='patch'||yes(v('create_oracle_home')))&&!/^GOLDIMAGE:/i.test(v('patch')||'')&&(project.mode==='download'||yes(v('download')));});
   }
   function controllerDownload(project,profile){return project.execution?.downloadHost==='controller'&&downloadsMedia(project,profile);}
@@ -99,13 +101,22 @@
     const p=C.newProject(profile.id);p.operation='patch';p.mode='download';p.title=project.title;
     p.fileName=project.fileName.replace(/\.cfg$/,'.download.cfg');p.jarPath=local?'alis-staging/autoupgrade.jar':project.jarPath;
     p.execution=C.clone(project.execution||{});if(local)delete p.execution.javaPath;p.globals={};
-    p.globals.global_log_dir=local?'./alis-staging/logs':(project.globals.global_log_dir||project.globals.autoupg_log_dir||'').replace(/\/$/,'')+'/download';
-    p.globals.keystore=local?'./alis-staging/wallet':project.globals.keystore;
-    p.jobs=project.jobs.map(j=>{
+    if(local||project.globals.global_log_dir||project.globals.autoupg_log_dir)p.globals.global_log_dir=local?'./alis-staging/logs':(project.globals.global_log_dir||project.globals.autoupg_log_dir||'').replace(/\/$/,'')+'/download';
+    if(!C.publicDownload(project,profile)&&(local||project.globals.keystore))p.globals.keystore=local?'./alis-staging/wallet':project.globals.keystore;
+    const jobs=project.mode==='download'||!profile.behavior?.releaseIndependent||!downloadsMedia(project,profile)?project.jobs:project.jobs.filter(j=>{
+      const get=name=>C.effective(project,j,name,profile).value;
+      return (project.operation==='patch'||yes(get('create_oracle_home')))&&yes(get('download'))&&!/^GOLDIMAGE:/i.test(get('patch')||'');
+    });
+    p.jobs=jobs.map(j=>{
       const values={},get=n=>C.effective(project,j,n,profile).value;
       for(const name of ['target_version','patch','gold_image','gold_image.security_patch_level'])if(get(name)!=null)values[name]=String(get(name));
+      if(C.independentDownload(C.patchParts(get('patch'),profile),profile)){
+        delete values.gold_image;
+        delete values['gold_image.security_patch_level'];
+      }
       const platform=project.operation==='upgrade'?j.context?.mediaPlatform:get('platform');if(platform)values.platform=platform;
-      values.folder=local?'./alis-staging/media':get('folder')||get('download_folder');
+      const folder=local?'./alis-staging/media':get('folder')||get('download_folder');
+      if(folder)values.folder=folder;
       values.download='YES';
       return {prefix:j.prefix,scenario:'download',values,pdb:{},context:C.clone(j.context||{})};
     });
@@ -115,6 +126,18 @@
     const p=C.clone(project);p.execution={...p.execution,downloadHost:'server'};
     for(const j of p.jobs)j.values.download='NO';
     return p;
+  }
+  function productInstructions(project,profile) {
+    const parts=project.jobs.flatMap(j=>C.patchParts(C.effective(project,j,'patch',profile).value,profile));
+    const has=name=>parts.some(t=>t.type===name);
+    const notes=[];
+    if(has('APEX'))notes.push('APEX downloads the latest Oracle APEX distribution. Check apex-latest.zip and its release before installation.');
+    if(has('ORDS'))notes.push('ORDS downloads the latest Oracle REST Data Services distribution. Check ords-latest.zip and its Java requirements.');
+    for(const t of parts.filter(t=>t.type==='APEXPATCH'))notes.push('APEXPATCH:'+t.version+' looks up the newest PSE bundle for APEX '+t.version+' in ARU. Confirm the installed APEX version and verify that a matching bundle was returned.');
+    if(has('APEX')&&has('APEXPATCH'))notes.push('The latest distribution and the requested bundle can belong to different APEX releases. Check both versions before use.');
+    if(has('MRP')&&(has('GI')||has('OCW')))notes.push('Check the MRP product in the inventory. GI or OCW can select the Grid Infrastructure MRP. Use a separate database-only request when both MRPs are needed.');
+    if(notes.length)notes.push('This download does not install or apply the selected software.');
+    return notes.join(' ');
   }
   function runbook(project,profile,options={}){
     if(controllerDownload(project,profile)){
@@ -128,6 +151,24 @@
         {title:'Download the target release and platform',where:'Local workstation',text:'Save '+local.fileName+' below. Explicitly select the TARGET platform in Media, even when this workstation uses a different OS or CPU. This software-only configuration has no source_home or SID. Verify the release and checksums in patches_info.json; retain the entire media directory and companion metadata.',code:C.command(local,'download'),kind:'shell',sources:['downloads','patch-parameters']},
         {title:'Connect VPN and approve transfer',where:'Local workstation → target server',text:'Local downloads finish before any server connection. Connect VPN now if needed. In the Ansible bundle, transfer.yml asks for YES, then copies and verifies the pinned JAR, all media (including metadata), with private permissions. The MOS wallet stays on this workstation; it is not part of the transfer. It rebases patches_info.json for the server directory. Run the remote cycle only after this transfer succeeds. The full '+project.operation+'.yml playbook includes both pauses.',code:project.mode==='download'?'# Download-only plan: keep the verified local media; copy it when needed.':project.operation==='patch'&&project.mode==='create_home'?'# Copy the pinned JAR and all media to the configured server paths. Keep the MOS wallet local.\n# Rebase patches_info.json patchFolder to the server media directory.':('ansible-playbook local.yml\nansible-playbook transfer.yml\nansible-playbook '+(project.mode==='analyze'||project.mode==='fixups'?'analyze':'remote')+'.yml'),kind:'shell',sources:['downloads','mos']}
       ];
+      if(project.mode==='download'&&profile.behavior?.releaseIndependent){
+        steps[0].text='Save '+local.fileName+' on the workstation. The command resolves local paths before AutoUpgrade reads the file. Verify the SHA-256 before running the JAR. Keep the wallet on this host.';
+        const independent=project.jobs.every(j=>C.independentDownload(C.patchParts(C.effective(project,j,'patch',profile).value,profile),profile));
+        steps.pop(); // A standalone download has no deployment or Ansible transfer.
+        if(independent){
+          const stage=steps.at(-1);
+          stage.title='Download the selected products';
+          stage.text='Use '+local.fileName+' on the workstation. Review the files and download log under alis-staging before transferring media.';
+        }
+        if(C.publicDownload(project,profile)){
+          steps.splice(1,2);
+          steps[0].text='Save '+local.fileName+' and use the commands below to prepare local paths. Check the SHA-256 before running the JAR. These public downloads do not need a MOS wallet.';
+          steps[0].code=steps[0].code.replace(' alis-staging/wallet','');
+        }
+        const text=productInstructions(project,profile);
+        if(text)steps.push({title:'Verify the selected products',where:'Local workstation',text,code:'',kind:'manual',sources:['release267']});
+        result.artifacts=[];
+      }
       result.steps=[...steps,...(project.mode==='download'?[]:result.steps)];
       result.artifacts.unshift({name:options.bundle?'original-autoupgrade.cfg':project.fileName,type:'original configuration',content:C.renderConfig(project)},{name:local.fileName,type:'download configuration',content:C.renderConfig(local)});
       result.issues=C.validate(project,profile);
@@ -149,12 +190,24 @@
     if(paths.length)add('Prepare working directories','Execution host / Oracle software owner','Create only the staging, log and keystore paths. Oracle homes, OS groups and installation prerequisites need their own server preparation.',powershell?paths.map(path=>'New-Item -ItemType Directory -Force -Path '+q(project,path)).join('\n'):'umask 077\nmkdir -p '+paths.map(path=>q(project,path)).join(' '));
     add('Place and review the generated files','Execution host',(preparation?'Save all three generated configurations below under their listed filenames. Keep '+project.fileName+' for analysis; use '+preparation.home.fileName+' for software preparation and '+preparation.deploy.fileName+' for database deployment.':'Save the configuration below as '+project.fileName+'.')+' Check paths, file ownership, intended media and the selected operation. ALIS does not upload files or run these commands.',powershell?'Get-Content -LiteralPath '+q(project,project.fileName):'cat '+q(project,project.fileName));
     if(project.operation==='upgrade'&&project.mode!=='postfixups'&&project.jobs.some(j=>j.scenario==='upgrade'&&String(C.effective(project,j,'target_version',profile).value)==='19'))add('Confirm release upgrade versus RU patching','Database owner','Verify the actual source database release. If both source and target are 19c, choose Patch existing databases and use -patch; this is an RU patch cycle. A target_home directory named 19.32 does not select that RU. RECOMMENDED resolves at download time; pin the patch expression if a specific RU is required.','','manual',['cli','downloads']);
-    const download=downloadsMedia(project,profile),downloadConfig=downloadProject(project,profile);
+    if(project.mode==='patch_status'){
+      const collect=project.jobs.some(j=>['source_home','target_home'].some(n=>C.effective(project,j,n,profile).value));
+      const online=project.jobs.some(j=>yes(C.effective(project,j,'download',profile).value));
+      add('Check the inventory input','Oracle software owner',collect?
+        'Check the listed Oracle homes on Linux x86-64. Collect inventory for supported 19c or 23/26ai homes. Verify access to OPatch and use one folder and download policy across entries.':
+        'Place the collected oracle_home_info.json in the configured folder. Verify its origin, platform, homes and patch levels. The inventory carries the recommendation policy.','','manual');
+      if(online)add('Review the Oracle Update Advisor request','Inventory owner','Check the inventory for hostnames, home paths and patch details before sending it to Oracle. Confirm authorization, service connectivity and registration credentials. Use the native loader if needed.',configCommand(project,'-load_password'));
+      add(online?'Request patch recommendations':'Collect inventory offline','Execution host',online?
+        'Inspect patch_status_report.txt and patch_status_response.json in the reported stage directory. Review each home separately. This does not install patches.':
+        'Keep oracle_home_info.json private. Transfer it only to an approved connected host. There, omit the Oracle homes, point the folder at the inventory and use download=YES to request recommendations.',C.command(project,'patch_status'));
+      return {steps,artifacts,issues,toolbox:[{title:'Inspect patch options',text:'Verify patch_status in the selected build.',code:base(project)+' -help'}],sources:SOURCES,profile:profile.id,title:project.title};
+    }
+    const download=downloadsMedia(project,profile),downloadConfig=download?downloadProject(project,profile):null;
     if(download)artifacts.push({name:downloadConfig.fileName,type:'download configuration',content:C.renderConfig(downloadConfig)});
-    if(download){
+    if(download&&!C.publicDownload(project,profile)){
       add('Load MOS credentials','Download host / Oracle software owner','Create or open the wallet at global.keystore. Enter wallet and MOS passwords only at the terminal prompts. This is an interactive session.',configCommand(project,'-load_password'),'shell',['mos']);
       add('Complete the password-loader dialogue','MOS> console','Replace YOUR_MOS_USER if not supplied. Enter the MOS secret at the hidden prompt. list checks connectivity. On save/exit choose auto-login '+(e.autologin||'YES')+'. '+(profile.behavior?.strictPatchSyntax?'This build ignores add -csi.':'CSI is optional for this profile; add it only when your support setup requires it.')+' Auto-login SHARED must be an intentional cross-host choice.', 'add -user '+(e.mosUser||'YOUR_MOS_USER')+(e.csi&&!profile.behavior?.strictPatchSyntax?'\nadd -csi '+e.csi:'')+'\nlist\nsave\nexit','console',['mos','release']);
-      if(profile.behavior?.resumeCli)add('Check ARU authentication availability','Download host','This build contains device-flow authentication, but its production credential loader rejects add -no_password. Use add -user and the hidden password prompt for production. Do not put passwords, device codes or tokens in ALIS. In 26.6 add -csi is ignored.','','manual');
+      if(profile.behavior?.resumeCli)add('Check ARU authentication availability','Download host','This build contains device-flow authentication, but its production credential loader rejects add -no_password. Use add -user and the hidden password prompt for production. Do not put passwords, device codes or tokens in ALIS. This build ignores add -csi.','','manual');
     }
     if(project.jobs.some(j=>j.context?.tde&&j.context.tde!=='none')){
       add('Load database encryption secrets','Oracle software owner','Use the password loader help to select the discovered source and target databases and their keystore types. Supply TDE/OKV/catalog secrets only in the loader. A MOS credential does not replace a TDE wallet password.',configCommand(project,'-load_password')+'\n# In the loader: help, list, add (for the required database), save, exit','shell',['parameters']);
@@ -168,11 +221,16 @@
       if(project.mode==='deploy'&&project.operation==='upgrade')add('Confirm the complete upgrade path','Operation owner','After successful analysis, complete any software preparation below before approving database deployment. Deploy repeats checks and performs pending fixups, the upgrade and applicable post-upgrade work. A separate fixups run is optional. A staged remote migration uses the split source/target sequence below.','','manual',['modes','processing-modes']);
     }
     if(download&&(project.operation==='patch'&&(soft||project.mode==='deploy')||preparation)){
-      add('Download and inspect the media','Download host','Save and use '+downloadConfig.fileName+'. This separate software-only configuration selects the target release without source_home or SID. It does not apply database changes. Review the target release/platform and checksums in patches_info.json and keep companion metadata with the files. Oracle service availability and entitlements are checked here.',C.command(downloadConfig,'download'),'shell',['downloads']);
+      const independent=project.mode==='download'&&project.jobs.every(j=>C.independentDownload(C.patchParts(C.effective(project,j,'patch',profile).value,profile),profile));
+      add('Download and inspect the media','Download host',independent?
+        'Run '+downloadConfig.fileName+' and review the download log, files and checksums. These products need no database target release.'+(C.publicDownload(project,profile)?' Their public downloads do not require MOS credentials.':''):
+        'Save and use '+downloadConfig.fileName+'. This separate software-only configuration selects the target release without source_home or SID. It does not apply database changes. Review the target release/platform and checksums in patches_info.json and keep companion metadata with the files. Oracle service availability and entitlements are checked here.',C.command(downloadConfig,'download'),'shell',['downloads']);
       if(profile.behavior?.resumeCli){
+        const productText=profile.behavior.apexPatch&&productInstructions(project,profile);
+        if(productText)add('Check downloaded products','Media owner',productText,'','manual',['release267']);
         const parts=project.jobs.flatMap(j=>C.patchParts(C.effective(project,j,'patch',profile).value,profile));
         if(parts.some(t=>['CPAT','DBSAT','EXAPATCHMGR','EXAQFSDP','OEM','GI'].includes(t.type)))add('Verify the selected download products','Media owner','Selections: '+parts.map(t=>t.token).join(', ')+'. CPAT, DBSAT, Exadata tools/bundles and OEM packages are downloaded for their separate product procedures. GI downloads a Grid Infrastructure image by default; gold_image=NO requests the GI RU patch instead. No GI, Exadata or OEM deployment is generated. TOOLS retains AU, OPATCH, SQLCL, CVU and AHF; add CPAT or DBSAT explicitly.','','manual');
-        if(parts.some(t=>t.type==='SQLCL'||t.type==='TOOLS'))add('Review SQLcl checksum verification','Download owner','26.6 compares the SQLcl download with the published checksum and warns on verification failure. Inspect that result before using the tool.','','manual');
+        if(parts.some(t=>t.type==='SQLCL'||t.type==='TOOLS'))add('Review SQLcl checksum verification','Download owner','This build compares the SQLcl download with the published checksum and warns on verification failure. Inspect that result before using the tool.','','manual');
       }
     }
     if(project.operation==='patch'&&project.mode!=='download'||preparation){
@@ -184,7 +242,7 @@
           for(const j of homeProject.jobs){j.values.create_gold_image='NO';j.scenario=/^GOLDIMAGE:/i.test(j.values.patch||'')?'gold_use':j.values.source_home?'prepare_home':'install';}
           artifacts.push({name:homeProject.fileName,type:'home preparation',content:C.renderConfig(homeProject)});
         }
-        add('Create the Oracle home','Target host / Oracle software owner','Run on the installation platform. AutoUpgrade installs software and applies the chosen media. A software-only job does not create a database.'+(preparation?' Use the home-preparation file with download=NO; this phase consumes previously staged media. Keep the source database running in its original home.':homeProject!==project?' Use the separate home-preparation configuration with packaging disabled; the deploy configuration creates the output image once.':'')+(profile.behavior?.createHomePrechecks?' In 26.6 create_home runs its prechecks; review failures before proceeding.':''),C.command(homeProject,'create_home'),'shell',['empty-home']);
+        add('Create the Oracle home','Target host / Oracle software owner','Run on the installation platform. AutoUpgrade installs software and applies the chosen media. A software-only job does not create a database.'+(preparation?' Use the home-preparation file with download=NO; this phase consumes previously staged media. Keep the source database running in its original home.':homeProject!==project?' Use the separate home-preparation configuration with packaging disabled; the deploy configuration creates the output image once.':'')+(profile.behavior?.createHomePrechecks?' Review create_home precheck failures before proceeding.':''),C.command(homeProject,'create_home'),'shell',['empty-home']);
         const rootCommands=[];
         if(!powershell)for(const j of homeProject.jobs){const home=C.effective(homeProject,j,'target_home',profile).value,inv=C.effective(homeProject,j,'home_settings.inventory_location',profile).value;if(inv&&!inv.includes('%'))rootCommands.push('# Only if requested for this inventory\n'+q(project,inv.replace(/\/$/,'')+'/orainstRoot.sh'));if(home&&!home.includes('%'))rootCommands.push('# Only if requested by AutoUpgrade\n'+q(project,home.replace(/\/$/,'')+'/root.sh'));}
         add('Complete privileged installation steps','root / installation administrator','Execute only the scripts and node order requested by AutoUpgrade. Inspect rootsh.log/rootsh.json at the path printed for this job. If target_home contains placeholders, use the resolved script paths from those outputs. Existing sudo configuration may let AutoUpgrade handle this step.',[...new Set(rootCommands)].join('\n'),'manual',['empty-home']);
@@ -192,11 +250,15 @@
     }
     for(const j of project.jobs.filter(isClone)){
       add('Prepare the source link for '+j.prefix,'Source database and target CDB root','Provision a dedicated link user through your approved secret process. On the source it needs the privileges appropriate to cloning (including CREATE SESSION, CREATE PLUGGABLE DATABASE, SELECT_CATALOG_ROLE and READ on SYS.ENC$ for the documented path). Create the link in the target root to the intended source service. Common users require matching container grants. Verify connectivity from all RAC instances. Password SQL is deliberately not stored in a browser artifact.','','manual',['refresh']);
-      if(profile.behavior?.clonePathPrefix)add('Verify inherited PATH_PREFIX for '+j.prefix,'Source and target owners','26.6 reads the source PATH_PREFIX over the database link and includes it when creating the clone. Verify that directory and its access on the target. This behavior is automatic; PATH_PREFIX is not a new AutoUpgrade configuration key.','','manual');
+      if(profile.behavior?.clonePathPrefix)add('Verify inherited PATH_PREFIX for '+j.prefix,'Source and target owners','This build reads the source PATH_PREFIX over the database link and includes it when creating the clone. Verify that directory and its access on the target. This behavior is automatic; PATH_PREFIX is not a new AutoUpgrade configuration key.','','manual');
     }
     if(!soft){
-      if(profile.behavior?.haTopology&&project.jobs.some(j=>['seha','racone'].includes(j.context?.topology)))add('Coordinate SEHA / RAC One Node','Cluster administrators','26.6 supports SEHA and starts RAC One Node on the node running AutoUpgrade. Verify the active node, service relocation, failover state and maintenance window before proceeding. These topology choices are runbook context, not configuration parameters.','','manual');
-      if(profile.behavior?.sameRuDeploy&&project.operation==='patch')add('Confirm the patch maintenance window','Database and application owners','26.6 permits deploying on the same RU; that does not prove that the requested binaries or SQL patches are already applied. Review analyze findings, expected service impact and customer actions for the maintenance window.','','manual');
+      if(profile.behavior?.xeUpgrade&&project.operation==='upgrade'&&project.jobs.some(j=>j.context?.sourceEdition==='XE'))
+        add('Verify the Express Edition upgrade','Database owner','Verify Enterprise Edition in the effective target home, the supported release path, capacity and a tested backup. An XE source cannot create a guaranteed restore point. Review the edition checks in analyze before proceeding.','','manual',['release267']);
+      if(profile.behavior?.twoStage&&project.jobs.some(j=>['rac','racone'].includes(j.context?.topology)||C.TWO_STAGE.some(name=>name in j.values||name in project.globals)))
+        add('Review RAC two-stage updates','Cluster administrators','Check the source and target versions separately. Explicit before or after options require RAC, a shared SPFILE, a supported workflow and 23.4 or newer binaries on the respective side. Review pending two-stage updates and verify the outcome after startup. For standby rolling work confirm the Active Data Guard state, node availability and broker coordination.','','manual',['release267']);
+      if(profile.behavior?.haTopology&&project.jobs.some(j=>['seha','racone'].includes(j.context?.topology)))add('Coordinate SEHA / RAC One Node','Cluster administrators','This build supports SEHA and starts RAC One Node on the node running AutoUpgrade. Verify the active node, service relocation, failover state and maintenance window before proceeding. These topology choices are runbook context, not configuration parameters.','','manual');
+      if(profile.behavior?.sameRuDeploy&&project.operation==='patch')add('Confirm the patch maintenance window','Database and application owners','This build permits deploying on the same RU; that does not prove that the requested binaries or SQL patches are already applied. Review analyze findings, expected service impact and customer actions for the maintenance window.','','manual');
       if(project.jobs.some(j=>j.context?.role==='standby'))add('Coordinate Data Guard','Primary and standby administrators','Check role and broker state. Prepare matching homes on the standby and follow the chosen primary/standby sequence. For PDB migration, verify whether recovery is enabled or deferred; do not claim standby protection before restore/apply verification.','','manual',['parameters']);
       if(project.jobs.some(j=>j.context?.topology==='rac'||/^(AUTO|REQUIRED|FORCE)$/i.test(j.values.rac_rolling||'')))add('Verify RAC readiness and service draining','Cluster administrators','Check all instances, SSH, matching home paths, installer groups and patch eligibility. REQUIRED enforces rolling eligibility; AUTO may fall back. Review client reconnect behavior and the chosen drain_timeout.','','manual',['rolling']);
       const stagedRemote=project.jobs.some(j=>yes(j.values.target_is_remote)&&!isClone(j));
@@ -228,8 +290,8 @@
       }
     }
     if(project.operation==='patch'&&['create_home','deploy'].includes(project.mode)&&project.jobs.some(j=>j.values.create_gold_image&&!/^NO$/i.test(j.values.create_gold_image)))add('Retain the generated Gold Image','Media directory','create_gold_image packages the target home after INSTALL, binary patching/options and ROOTSH inside create_home or deploy. gold_image selects input media and can be used with output packaging. Record the generated ZIP and inventory. If PATCH101 occurs, inspect the job goldimage/create_user_gold_image.log for runInstaller -createGoldImage output; the wrapper error alone does not identify the cause. A separate project can use PATCH=GOLDIMAGE:filename.zip. Test installation before distributing the image.','','manual',['own-gold']);
-    const productMedia=profile.behavior?.strictPatchSyntax&&project.jobs.some(j=>C.patchParts(C.effective(project,j,'patch',profile).value,profile).some(t=>['CPAT','DBSAT','EXAPATCHMGR','EXAQFSDP','OEM','GI'].includes(t.type)));
-    if(project.mode==='download')add('Use the staged files','Download host',productMedia?'Retain patches_info.json and companion metadata. Use each tool or GI/Exadata/OEM package with its own product procedure. These packages are not database home installers. If database patches were also downloaded, prepare a separate matching database-home or patch project for that media.':'Retain patches_info.json and all generated metadata. Download completion does not prove installability. Start a separate fresh-home or patch project using this media directory; use download=NO on an offline host.','','manual',['downloads']);
+    const productMedia=profile.behavior?.strictPatchSyntax&&project.jobs.some(j=>C.patchParts(C.effective(project,j,'patch',profile).value,profile).some(t=>profile.behavior.downloadOnlyTools.includes(t.type)||profile.behavior.publicDownloads?.includes(t.type)));
+    if(project.mode==='download')add('Use the staged files','Download host',productMedia?'Retain the download logs and any companion metadata. Use each product with its own product procedure. These packages are not database home installers. If database patches were also downloaded, prepare a separate matching database-home or patch project for that media.':'Retain patches_info.json and all generated metadata. Download completion does not prove installability. Start a separate fresh-home or patch project using this media directory; use download=NO on an offline host.','','manual',['downloads']);
     else add('Verify the result','Operation owner','Inspect the final summary and reported log paths, Oracle inventory and SQL patch registry where a database was changed. Complete application, service and backup checks. A software-only home install creates no database. A listener is created only when configured.','','manual');
     const ids=e.jobIds||'JOB_ID',toolbox=[
       {title:'Inspect checks',text:'Read available checks for this operation.',code:base(project)+' -listchecks'},
@@ -246,7 +308,11 @@
     const p=C.newProject(profileId);C.chooseScenario(p,0,scenario);p.title=C.SCENARIOS[scenario].label;p.fileName=scenario+'.cfg';
     p.globals={global_log_dir:'/home/oracle/autoupgrade/logs',keystore:'/home/oracle/autoupgrade/keystore'};
     const j=p.jobs[0];
-    if(p.operation==='patch'){
+    if(scenario==='patch_status'){
+      j.values={source_home:'/u01/app/oracle/product/19/dbhome_1',folder:'/home/oracle/autoupgrade/inventory',platform:'LINUX.X64',download:'NO','gold_image.apply_frequency':'Q','gold_image.notification_level':'Critical','gold_image.update_lag':'N'};
+      j.context={os:'linux',sourceVersion:'19'};
+      delete p.globals.keystore;
+    }else if(p.operation==='patch'){
       j.values={folder:'/home/oracle/autoupgrade/patches',target_version:'19',patch:'RU,OPATCH,OCW',download:'YES'};
       if(scenario!=='download')j.values.target_home='/u01/app/oracle/product/dbhome_1';
       if(['prepare_home','patch'].includes(scenario))j.values.source_home='/u01/app/oracle/product/19/dbhome_1';

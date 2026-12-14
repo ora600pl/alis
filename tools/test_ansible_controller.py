@@ -50,7 +50,7 @@ def check(executable):
     with tempfile.TemporaryDirectory(prefix='alis-local-transfer-') as temp:
         root = Path(temp);bundle = root / 'bundle';bundle.mkdir()
         script = """
-const fs=require('node:fs'),path=require('node:path'),W=require('./site/assets/workflows.js'),A=require('./site/assets/ansible.js'),profile=require('./profiles/26.6.260925.json');
+const fs=require('node:fs'),path=require('node:path'),W=require('./site/assets/workflows.js'),A=require('./site/assets/ansible.js'),profile=require('./profiles/26.7.2.261111.json');
 (async()=>{const p=W.exampleProject(profile.id,'upgrade');p.mode='deploy';p.execution={downloadHost:'controller'};p.automation={host:'never-contact-this-host.invalid'};p.jobs[0].context={os:'linux',topology:'single',mediaPlatform:'LINUX.X64'};Object.assign(p.jobs[0].values,{download:'YES',create_oracle_home:'YES',folder:'/media',target_version:'26'});for(const f of await A.bundle(p,profile)){const dest=path.join(process.argv[1],f.name);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,f.content);}})().catch(e=>{console.error(e);process.exit(1)});
 """
         subprocess.run(['node', '-e', script, str(bundle)], cwd=ROOT, check=True)
@@ -64,7 +64,7 @@ const fs=require('node:fs'),path=require('node:path'),W=require('./site/assets/w
 import sys,json,hashlib,zipfile
 from pathlib import Path
 if '-version' in sys.argv:
-    print('AutoUpgrade 26.6.260925');sys.exit(0)
+    print('AutoUpgrade 26.7.2.261111');sys.exit(0)
 config=Path(sys.argv[sys.argv.index('-config')+1])
 values=dict(line.split('=',1) for line in config.read_text().splitlines())
 assert not any('source_home' in key or key.endswith('.sid') for key in values)

@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const C=require('../site/assets/core.js'),W=require('../site/assets/workflows.js'),A=require('../site/assets/ansible.js');
-for(const id of ['26.5.260807','26.6.260925'])for(const operation of ['patch','upgrade']){
+for(const id of ['26.5.260807','26.6.260925','26.7.2.261111'])for(const operation of ['patch','upgrade']){
   const profile=require('../profiles/'+id+'.json');
   const example=()=>{const p=W.exampleProject(id,operation);p.mode='deploy';p.execution={downloadHost:'controller'};p.automation={host:'db.example.com'};p.jobs[0].context={os:'linux',topology:'single',mediaPlatform:'LINUX.X64'};Object.assign(p.jobs[0].values,{download:'YES',folder:'/stage',target_version:operation==='upgrade'?'26':'19',...(operation==='patch'?{platform:'LINUX.X64'}:{}),...(operation==='upgrade'?{create_oracle_home:'YES'}:{})});return p;};
   test(id+' '+operation+' workstation flow selects target only and never downloads remotely',async()=>{

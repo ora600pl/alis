@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const C=require('../site/assets/core.js'),W=require('../site/assets/workflows.js');
-const profiles=[require('../profiles/26.5.260807.json'),require('../profiles/26.6.260925.json')];
+const profiles=[require('../profiles/26.5.260807.json'),require('../profiles/26.6.260925.json'),require('../profiles/26.7.2.261111.json')];
 const config=`global.global_log_dir=/home/oracle/autoupgrade/logs
 global.keystore=/home/oracle/autoupgrade/keys
 upg1.sid=ORCLSE
